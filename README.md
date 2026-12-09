@@ -105,3 +105,100 @@ EventPro covers the main activities involved in event ticketing:
 ## Project Goal
 
 The goal of EventPro is to provide a reliable and straightforward event ticketing experience for customers, organizers, administrators, and event agents, while ensuring that reservations, payments, and ticket validation follow clearly defined business rules.
+
+
+---
+
+## Getting Started
+
+### Prerequisites
+- Java 21+
+- Maven 3.9+ (or Maven Wrapper)
+- Docker & Docker Compose (for local PostgreSQL 15+ and Testcontainers)
+
+### 1. Start PostgreSQL
+```bash
+docker compose up -d
+```
+
+### 2. Run the Application
+```bash
+mvn spring-boot:run
+```
+
+### 3. Swagger UI & OpenAPI
+- **Swagger UI:** http://localhost:8080/swagger-ui.html
+- **OpenAPI JSON:** http://localhost:8080/v3/api-docs
+
+### 4. Run Tests
+```bash
+mvn test
+```
+
+---
+
+## `curl` End-to-End Walkthrough
+
+### 1. Register an Organizer, Client, and Control Agent
+```bash
+curl -s -X POST http://localhost:8080/api/users/organizers \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Amina","email":"amina@org.ma","organizationName":"Atlas Events"}'
+
+curl -s -X POST http://localhost:8080/api/users/clients \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Youssef","email":"youssef@mail.ma","phone":"+212600000001"}'
+
+curl -s -X POST http://localhost:8080/api/users/agents \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Karim","email":"karim@gate.ma"}'
+```
+
+### 2. Create a Ticket Category, Event, Attach Category, and Publish
+```bash
+curl -s -X POST http://localhost:8080/api/ticket-categories \
+  -H "Content-Type: application/json" \
+  -d '{"name":"VIP"}'
+
+curl -s -X POST http://localhost:8080/api/events \
+  -H "Content-Type: application/json" \
+  -d '{
+    "organizerId": 1,
+    "title": "Casablanca Tech Summit",
+    "description": "Annual conference",
+    "location": "Casablanca",
+    "salesOpeningDate": "2026-12-01T09:00:00Z",
+    "salesClosingDate": "2026-12-20T18:00:00Z",
+    "startDate": "2026-12-21T09:00:00Z",
+    "endDate": "2026-12-21T18:00:00Z"
+  }'
+
+curl -s -X POST http://localhost:8080/api/events/1/categories \
+  -H "Content-Type: application/json" \
+  -d '{"categoryId":1,"unitPrice":500.00,"totalQuantity":100,"maxQuotaPerClient":4}'
+
+curl -s -X POST http://localhost:8080/api/events/1/publish
+```
+
+### 3. Reserve Tickets (10-Minute Hold) & Pay Idempotently
+```bash
+curl -s -X POST http://localhost:8080/api/reservations \
+  -H "Content-Type: application/json" \
+  -d '{"clientId":2,"lines":[{"ticketCategoryPerEventId":1,"quantity":2}]}'
+
+curl -s -X POST http://localhost:8080/api/payments \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: pay-res-1-attempt-1" \
+  -d '{"reservationId":1,"amount":1000.00}'
+```
+
+### 4. Check In at the Gate & Request a Refund (>= 48h Before Event)
+```bash
+curl -s -X POST http://localhost:8080/api/check-in \
+  -H "Content-Type: application/json" \
+  -d '{"ticketCode":"TKT-XXXXXXXXXXXX","agentId":3}'
+
+curl -s -X POST http://localhost:8080/api/refunds \
+  -H "Content-Type: application/json" \
+  -d '{"paymentId":1,"clientId":2,"reason":"Unable to attend"}'
+```

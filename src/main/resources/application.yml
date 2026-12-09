@@ -1,0 +1,42 @@
+
+spring:
+  application:
+    name: eventpro-api
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/eventpro_api_db
+    username: eventpro_api_user
+    password: EventProApi_2026!
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: UTC
+
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+  operations-sorter: method
+
+eventpro:
+  reservation:
+    expiration-minutes: 10
+    expiration-check-rate-ms: 30000
+  refund:
+    cutoff-hours: 48
+
+logging:
+  level:
+    com.eventpro.api: INFO
