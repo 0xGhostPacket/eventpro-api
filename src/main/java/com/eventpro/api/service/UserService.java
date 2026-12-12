@@ -4,6 +4,7 @@ import com.eventpro.api.dto.CreateAdminRequest;
 import com.eventpro.api.dto.CreateAgentRequest;
 import com.eventpro.api.dto.CreateClientRequest;
 import com.eventpro.api.dto.CreateOrganizerRequest;
+import com.eventpro.api.dto.UpdateUserRequest;
 import com.eventpro.api.dto.UserResponse;
 import com.eventpro.api.entity.Administrator;
 import com.eventpro.api.entity.Client;
@@ -11,6 +12,7 @@ import com.eventpro.api.entity.ControlAgent;
 import com.eventpro.api.entity.Organizer;
 import com.eventpro.api.entity.User;
 import com.eventpro.api.exception.BusinessConflictException;
+import com.eventpro.api.exception.InvalidRequestException;
 import com.eventpro.api.exception.ResourceNotFoundException;
 import com.eventpro.api.repository.AdministratorRepository;
 import com.eventpro.api.repository.ClientRepository;
@@ -18,10 +20,10 @@ import com.eventpro.api.repository.ControlAgentRepository;
 import com.eventpro.api.repository.OrganizerRepository;
 import com.eventpro.api.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -35,62 +37,119 @@ public class UserService {
 
     @Transactional
     public UserResponse createOrganizer(CreateOrganizerRequest request) {
-        ensureEmailUnique(request.email());
+        String email = normalizeEmail(request.email());
+        ensureEmailUnique(email);
         Organizer organizer = organizerRepository.save(Organizer.builder()
-                .name(request.name())
-                .email(request.email())
-                .organizationName(request.organizationName())
+                .name(request.name().trim())
+                .email(email)
+                .organizationName(request.organizationName().trim())
                 .build());
         return toResponse(organizer);
     }
 
     @Transactional
     public UserResponse createClient(CreateClientRequest request) {
-        ensureEmailUnique(request.email());
+        String email = normalizeEmail(request.email());
+        ensureEmailUnique(email);
         Client client = clientRepository.save(Client.builder()
-                .name(request.name())
-                .email(request.email())
-                .phone(request.phone())
+                .name(request.name().trim())
+                .email(email)
+                .phone(request.phone().trim())
                 .build());
         return toResponse(client);
     }
 
     @Transactional
     public UserResponse createAgent(CreateAgentRequest request) {
-        ensureEmailUnique(request.email());
+        String email = normalizeEmail(request.email());
+        ensureEmailUnique(email);
         ControlAgent agent = controlAgentRepository.save(ControlAgent.builder()
-                .name(request.name())
-                .email(request.email())
+                .name(request.name().trim())
+                .email(email)
                 .build());
         return toResponse(agent);
     }
 
     @Transactional
     public UserResponse createAdmin(CreateAdminRequest request) {
-        ensureEmailUnique(request.email());
+        String email = normalizeEmail(request.email());
+        ensureEmailUnique(email);
         Administrator admin = administratorRepository.save(Administrator.builder()
-                .name(request.name())
-                .email(request.email())
+                .name(request.name().trim())
+                .email(email)
                 .build());
         return toResponse(admin);
     }
 
     @Transactional(readOnly = true)
     public UserResponse getById(Long id) {
-        User user = userRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
-        return toResponse(user);
+        return toResponse(findUserOrThrow(id));
     }
 
     @Transactional(readOnly = true)
-    public List<UserResponse> listAll() {
-        return userRepository.findAll().stream()
-                .map(this::toResponse)
-                .toList();
+    public Page<UserResponse> listAll(Pageable pageable) {
+        return userRepository.findAll(pageable).map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<UserResponse> listClients(Pageable pageable) {
+        return clientRepository.findAll(pageable).map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<UserResponse> listOrganizers(Pageable pageable) {
+        return organizerRepository.findAll(pageable).map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<UserResponse> listAgents(Pageable pageable) {
+        return controlAgentRepository.findAll(pageable).map(this::toResponse);
+    }
+
+    @Transactional
+    public UserResponse update(Long id, UpdateUserRequest request) {
+        User user = findUserOrThrow(id);
+        String email = normalizeEmail(request.email());
+        if (userRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
+            throw new BusinessConflictException("Email already registered: " + email);
+        }
+
+        user.setName(request.name().trim());
+        user.setEmail(email);
+
+        if (user instanceof Organizer organizer && request.organizationName() != null) {
+            if (request.organizationName().isBlank()) {
+                throw new InvalidRequestException("organizationName must not be blank");
+            }
+            organizer.setOrganizationName(request.organizationName().trim());
+        } else if (user instanceof Client client && request.phone() != null) {
+            if (request.phone().isBlank()) {
+                throw new InvalidRequestException("phone must not be blank");
+            }
+            client.setPhone(request.phone().trim());
+        }
+
+        return toResponse(userRepository.save(user));
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        User user = findUserOrThrow(id);
+        userRepository.delete(user);
+        userRepository.flush();
+    }
+
+    private User findUserOrThrow(Long id) {
+        return userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+    }
+
+    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase();
     }
 
     private void ensureEmailUnique(String email) {
-        if (userRepository.existsByEmail(email)) {
+        if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new BusinessConflictException("Email already registered: " + email);
         }
     }
