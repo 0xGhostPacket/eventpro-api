@@ -156,7 +156,7 @@ public class UserService {
 
     private UserResponse toResponse(User user) {
         if (user instanceof Organizer org) {
-            return new UserResponse(org.getId(), org.getName(), org.getEmail(), "ORGANIZER", org.getOrganizationName(), null);
+            return new UserResponse(org.getId(), org.getName(), org.getEmail(), "ORGANISATEUR", org.getOrganizationName(), null);
         }
         if (user instanceof Client client) {
             return new UserResponse(client.getId(), client.getName(), client.getEmail(), "CLIENT", null, client.getPhone());

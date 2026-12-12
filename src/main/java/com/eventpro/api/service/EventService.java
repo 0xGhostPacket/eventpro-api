@@ -18,6 +18,7 @@ import com.eventpro.api.entity.enums.EventStatus;
 import com.eventpro.api.entity.enums.PaymentStatus;
 import com.eventpro.api.entity.enums.RefundStatus;
 import com.eventpro.api.entity.enums.ReservationStatus;
+import com.eventpro.api.entity.enums.Role;
 import com.eventpro.api.exception.BusinessConflictException;
 import com.eventpro.api.exception.ResourceNotFoundException;
 import com.eventpro.api.mapper.EventMapper;
@@ -29,7 +30,9 @@ import com.eventpro.api.repository.ReservationRepository;
 import com.eventpro.api.repository.TicketCategoryPerEventRepository;
 import com.eventpro.api.repository.TicketCategoryRepository;
 import com.eventpro.api.repository.TicketRepository;
+import com.eventpro.api.security.AuthenticatedUserProvider;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,9 +53,16 @@ public class EventService {
     private final RefundRepository refundRepository;
     private final TicketRepository ticketRepository;
     private final EventMapper eventMapper;
+    private final AuthenticatedUserProvider authenticatedUserProvider;
 
     @Transactional
     public EventResponse create(CreateEventRequest request) {
+        authenticatedUserProvider.getCurrentUser().ifPresent(user -> {
+            if (user.getRole() != Role.ADMIN && !request.organizerId().equals(user.getId())) {
+                throw new AccessDeniedException("Cannot create an event for another organizer");
+            }
+        });
+
         Organizer organizer = organizerRepository.findById(request.organizerId())
                 .orElseThrow(() -> new ResourceNotFoundException("Organizer not found with id: " + request.organizerId()));
 
@@ -75,9 +85,7 @@ public class EventService {
     @Transactional
     public EventResponse update(Long eventId, UpdateEventRequest request) {
         Event event = findEventOrThrow(eventId);
-        if (!event.getOrganizer().getId().equals(request.organizerId())) {
-            throw new BusinessConflictException("Only the event organizer can update this event");
-        }
+        assertEventOwnerOrAdmin(event);
         if (event.getStatus() != EventStatus.DRAFT) {
             throw new BusinessConflictException("Only DRAFT events can be updated");
         }
@@ -97,6 +105,7 @@ public class EventService {
     @Transactional
     public EventCategoryResponse addCategory(Long eventId, AddEventCategoryRequest request) {
         Event event = findEventOrThrow(eventId);
+        assertEventOwnerOrAdmin(event);
         if (event.getStatus() == EventStatus.CANCELLED || event.getStatus() == EventStatus.COMPLETED) {
             throw new BusinessConflictException("Cannot add categories to a " + event.getStatus() + " event");
         }
@@ -125,6 +134,7 @@ public class EventService {
     @Transactional
     public EventResponse publish(Long eventId) {
         Event event = findEventOrThrow(eventId);
+        assertEventOwnerOrAdmin(event);
         event.publish();
         return eventMapper.toResponse(eventRepository.save(event));
     }
@@ -132,6 +142,7 @@ public class EventService {
     @Transactional
     public EventResponse cancel(Long eventId) {
         Event event = findEventOrThrow(eventId);
+        assertEventOwnerOrAdmin(event);
         event.cancel();
         eventRepository.save(event);
 
@@ -197,13 +208,38 @@ public class EventService {
 
     @Transactional(readOnly = true)
     public EventResponse getById(Long eventId) {
-        return eventMapper.toResponse(findEventOrThrow(eventId));
+        Event event = findEventOrThrow(eventId);
+        if (event.getStatus() != EventStatus.PUBLISHED) {
+            var user = authenticatedUserProvider.requireCurrentUser();
+            if (user.getRole() != Role.ADMIN && !event.getOrganizer().getId().equals(user.getId())) {
+                throw new AccessDeniedException("Cannot access an unpublished event belonging to another organizer");
+            }
+        }
+        return eventMapper.toResponse(event);
     }
 
     @Transactional(readOnly = true)
     public List<EventResponse> list(EventStatus status) {
+        boolean isAdmin = authenticatedUserProvider.isAdmin();
+        boolean isOrganizer = authenticatedUserProvider.getCurrentUser()
+                .map(u -> u.getRole() == Role.ORGANISATEUR)
+                .orElse(false);
+
+        if (!isAdmin && !isOrganizer) {
+            return eventRepository.findByStatus(EventStatus.PUBLISHED).stream()
+                    .map(eventMapper::toResponse)
+                    .toList();
+        }
         List<Event> events = (status != null) ? eventRepository.findByStatus(status) : eventRepository.findAll();
         return events.stream().map(eventMapper::toResponse).toList();
+    }
+
+    private void assertEventOwnerOrAdmin(Event event) {
+        authenticatedUserProvider.getCurrentUser().ifPresent(user -> {
+            if (user.getRole() != Role.ADMIN && !event.getOrganizer().getId().equals(user.getId())) {
+                throw new AccessDeniedException("Cannot manage an event belonging to another organizer");
+            }
+        });
     }
 
     private Event findEventOrThrow(Long eventId) {

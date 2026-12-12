@@ -20,6 +20,7 @@ import com.eventpro.api.repository.ClientRepository;
 import com.eventpro.api.repository.PromotionRepository;
 import com.eventpro.api.repository.ReservationRepository;
 import com.eventpro.api.repository.TicketCategoryPerEventRepository;
+import com.eventpro.api.security.AuthenticatedUserProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -60,6 +61,9 @@ class ReservationServiceTest {
 
     @Mock
     private ReservationMapper reservationMapper;
+
+    @Mock
+    private AuthenticatedUserProvider authenticatedUserProvider;
 
     @InjectMocks
     private ReservationService reservationService;

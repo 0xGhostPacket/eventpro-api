@@ -22,6 +22,7 @@ import com.eventpro.api.repository.RefundRepository;
 import com.eventpro.api.repository.ReservationRepository;
 import com.eventpro.api.repository.TicketCategoryPerEventRepository;
 import com.eventpro.api.repository.TicketRepository;
+import com.eventpro.api.security.AuthenticatedUserProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,6 +65,9 @@ class RefundServiceTest {
 
     @Mock
     private RefundMapper refundMapper;
+
+    @Mock
+    private AuthenticatedUserProvider authenticatedUserProvider;
 
     @InjectMocks
     private RefundService refundService;

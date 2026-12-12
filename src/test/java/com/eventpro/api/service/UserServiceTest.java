@@ -122,7 +122,7 @@ class UserServiceTest {
 
         assertThat(all.getTotalElements()).isEqualTo(3);
         assertThat(clients.getContent()).singleElement().extracting(UserResponse::role).isEqualTo("CLIENT");
-        assertThat(organizers.getContent()).singleElement().extracting(UserResponse::role).isEqualTo("ORGANIZER");
+        assertThat(organizers.getContent()).singleElement().extracting(UserResponse::role).isEqualTo("ORGANISATEUR");
         assertThat(agents.getContent()).singleElement().extracting(UserResponse::role).isEqualTo("AGENT");
     }
 

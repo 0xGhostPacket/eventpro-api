@@ -5,13 +5,16 @@ import com.eventpro.api.dto.PromotionResponse;
 import com.eventpro.api.entity.Organizer;
 import com.eventpro.api.entity.Promotion;
 import com.eventpro.api.entity.enums.DiscountType;
+import com.eventpro.api.entity.enums.Role;
 import com.eventpro.api.exception.BusinessConflictException;
 import com.eventpro.api.exception.InvalidRequestException;
 import com.eventpro.api.exception.ResourceNotFoundException;
 import com.eventpro.api.mapper.PromotionMapper;
 import com.eventpro.api.repository.OrganizerRepository;
 import com.eventpro.api.repository.PromotionRepository;
+import com.eventpro.api.security.AuthenticatedUserProvider;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,9 +29,17 @@ public class PromotionService {
     private final PromotionRepository promotionRepository;
     private final OrganizerRepository organizerRepository;
     private final PromotionMapper promotionMapper;
+    private final AuthenticatedUserProvider authenticatedUserProvider;
 
     @Transactional
     public PromotionResponse create(CreatePromotionRequest request) {
+        authenticatedUserProvider.getCurrentUser().ifPresent(user -> {
+            if (user.getRole() != Role.ADMIN
+                    && (request.organizerId() == null || !request.organizerId().equals(user.getId()))) {
+                throw new AccessDeniedException("Organizers can only create promotions for their own organizerId");
+            }
+        });
+
         String normalizedCode = request.code().trim().toUpperCase();
         if (promotionRepository.existsByCodeIgnoreCase(normalizedCode)) {
             throw new BusinessConflictException("Promotion code already exists: " + normalizedCode);

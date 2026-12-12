@@ -54,7 +54,7 @@ class UserControllerTest {
         when(userService.createClient(any()))
                 .thenReturn(new UserResponse(1L, "Sara", "sara@eventpro.ma", "CLIENT", null, "+212600000001"));
         when(userService.createOrganizer(any()))
-                .thenReturn(new UserResponse(2L, "Amina", "amina@org.ma", "ORGANIZER", "Atlas Events", null));
+                .thenReturn(new UserResponse(2L, "Amina", "amina@org.ma", "ORGANISATEUR", "Atlas Events", null));
         when(userService.createAgent(any()))
                 .thenReturn(new UserResponse(3L, "Karim", "karim@gate.ma", "AGENT", null, null));
 
@@ -72,7 +72,7 @@ class UserControllerTest {
                                 {"name":"Amina","email":"amina@org.ma","organizationName":"Atlas Events"}
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.role").value("ORGANIZER"))
+                .andExpect(jsonPath("$.role").value("ORGANISATEUR"))
                 .andExpect(jsonPath("$.organizationName").value("Atlas Events"));
 
         mockMvc.perform(post("/api/users/agents")
@@ -144,7 +144,7 @@ class UserControllerTest {
         when(userService.listClients(any(Pageable.class))).thenReturn(new PageImpl<>(
                 List.of(new UserResponse(1L, "Sara", "sara@eventpro.ma", "CLIENT", null, "+2126")), pageable, 1));
         when(userService.listOrganizers(any(Pageable.class))).thenReturn(new PageImpl<>(
-                List.of(new UserResponse(2L, "Amina", "amina@org.ma", "ORGANIZER", "Atlas", null)), pageable, 1));
+                List.of(new UserResponse(2L, "Amina", "amina@org.ma", "ORGANISATEUR", "Atlas", null)), pageable, 1));
         when(userService.listAgents(any(Pageable.class))).thenReturn(new PageImpl<>(
                 List.of(new UserResponse(3L, "Karim", "karim@gate.ma", "AGENT", null, null)), pageable, 1));
 
@@ -154,7 +154,7 @@ class UserControllerTest {
 
         mockMvc.perform(get("/api/users/organizers"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].role").value("ORGANIZER"));
+                .andExpect(jsonPath("$.content[0].role").value("ORGANISATEUR"));
 
         mockMvc.perform(get("/api/users/agents"))
                 .andExpect(status().isOk())

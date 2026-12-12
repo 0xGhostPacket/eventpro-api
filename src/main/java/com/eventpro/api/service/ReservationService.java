@@ -10,6 +10,7 @@ import com.eventpro.api.entity.Reservation;
 import com.eventpro.api.entity.ReservationLine;
 import com.eventpro.api.entity.TicketCategoryPerEvent;
 import com.eventpro.api.entity.enums.ReservationStatus;
+import com.eventpro.api.entity.enums.Role;
 import com.eventpro.api.exception.BusinessConflictException;
 import com.eventpro.api.exception.InvalidRequestException;
 import com.eventpro.api.exception.ResourceNotFoundException;
@@ -18,8 +19,10 @@ import com.eventpro.api.repository.ClientRepository;
 import com.eventpro.api.repository.PromotionRepository;
 import com.eventpro.api.repository.ReservationRepository;
 import com.eventpro.api.repository.TicketCategoryPerEventRepository;
+import com.eventpro.api.security.AuthenticatedUserProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,12 +51,19 @@ public class ReservationService {
     private final TicketCategoryPerEventRepository ticketCategoryPerEventRepository;
     private final PromotionRepository promotionRepository;
     private final ReservationMapper reservationMapper;
+    private final AuthenticatedUserProvider authenticatedUserProvider;
 
     @Value("${eventpro.reservation.expiration-minutes:10}")
     private long expirationMinutes;
 
     @Transactional
     public ReservationResponse create(CreateReservationRequest request) {
+        authenticatedUserProvider.getCurrentUser().ifPresent(user -> {
+            if (user.getRole() != Role.ADMIN && !request.clientId().equals(user.getId())) {
+                throw new AccessDeniedException("Cannot create a reservation for another client");
+            }
+        });
+
         Client client = clientRepository.findById(request.clientId())
                 .orElseThrow(() -> new ResourceNotFoundException("Client not found with id: " + request.clientId()));
 
@@ -148,11 +158,17 @@ public class ReservationService {
     public ReservationResponse getById(Long reservationId) {
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Reservation not found with id: " + reservationId));
+        assertOwnerOrAdmin(reservation);
         return reservationMapper.toResponse(reservation);
     }
 
     @Transactional(readOnly = true)
     public List<ReservationResponse> listByClient(Long clientId) {
+        authenticatedUserProvider.getCurrentUser().ifPresent(user -> {
+            if (user.getRole() != Role.ADMIN && !clientId.equals(user.getId())) {
+                throw new AccessDeniedException("Cannot view reservations belonging to another client");
+            }
+        });
         if (!clientRepository.existsById(clientId)) {
             throw new ResourceNotFoundException("Client not found with id: " + clientId);
         }
@@ -166,9 +182,18 @@ public class ReservationService {
         Reservation reservation = reservationRepository.findByIdForUpdate(reservationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Reservation not found with id: " + reservationId));
 
-        if (!reservation.getClient().getId().equals(clientId)) {
-            throw new BusinessConflictException("Reservation does not belong to client " + clientId);
-        }
+        authenticatedUserProvider.getCurrentUser().ifPresentOrElse(
+                user -> {
+                    if (user.getRole() != Role.ADMIN && !reservation.getClient().getId().equals(user.getId())) {
+                        throw new AccessDeniedException("Cannot cancel a reservation belonging to another client");
+                    }
+                },
+                () -> {
+                    if (!reservation.getClient().getId().equals(clientId)) {
+                        throw new BusinessConflictException("Reservation does not belong to client " + clientId);
+                    }
+                }
+        );
         if (reservation.getStatus() == ReservationStatus.CONFIRMED) {
             throw new BusinessConflictException("Confirmed reservations must be cancelled via a refund request");
         }
@@ -213,5 +238,13 @@ public class ReservationService {
             promotionRepository.findByIdForUpdate(reservation.getPromotion().getId())
                     .ifPresent(Promotion::decrementUsage);
         }
+    }
+
+    private void assertOwnerOrAdmin(Reservation reservation) {
+        authenticatedUserProvider.getCurrentUser().ifPresent(user -> {
+            if (user.getRole() != Role.ADMIN && !reservation.getClient().getId().equals(user.getId())) {
+                throw new AccessDeniedException("Cannot access a reservation belonging to another client");
+            }
+        });
     }
 }

@@ -174,9 +174,9 @@ class AuthControllerSecurityTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Access token has expired"));
 
-        // 4. Valid token -> 200
+        // 4. Valid ADMIN token -> 200 (since /api/users/** requires ADMIN)
         String validToken = jwtService.generateAccessToken(
-                new EventProUserDetails(1L, "sara@eventpro.ma", "", Role.CLIENT)
+                new EventProUserDetails(99L, "admin@eventpro.ma", "", Role.ADMIN)
         );
         mockMvc.perform(get("/api/users/1")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + validToken))

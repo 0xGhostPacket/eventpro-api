@@ -13,6 +13,7 @@ import com.eventpro.api.entity.TicketCategoryPerEvent;
 import com.eventpro.api.entity.enums.PaymentStatus;
 import com.eventpro.api.entity.enums.RefundStatus;
 import com.eventpro.api.entity.enums.ReservationStatus;
+import com.eventpro.api.entity.enums.Role;
 import com.eventpro.api.entity.enums.TicketStatus;
 import com.eventpro.api.exception.BusinessConflictException;
 import com.eventpro.api.exception.ResourceNotFoundException;
@@ -23,8 +24,10 @@ import com.eventpro.api.repository.RefundRepository;
 import com.eventpro.api.repository.ReservationRepository;
 import com.eventpro.api.repository.TicketCategoryPerEventRepository;
 import com.eventpro.api.repository.TicketRepository;
+import com.eventpro.api.security.AuthenticatedUserProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +49,7 @@ public class RefundService {
     private final TicketRepository ticketRepository;
     private final PromotionRepository promotionRepository;
     private final RefundMapper refundMapper;
+    private final AuthenticatedUserProvider authenticatedUserProvider;
 
     @Value("${eventpro.refund.cutoff-hours:48}")
     private long cutoffHours;
@@ -62,9 +66,18 @@ public class RefundService {
         Reservation reservation = reservationRepository.findByIdForUpdate(payment.getReservation().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Reservation not found"));
 
-        if (!reservation.getClient().getId().equals(request.clientId())) {
-            throw new BusinessConflictException("Client " + request.clientId() + " is not authorized to refund this payment");
-        }
+        authenticatedUserProvider.getCurrentUser().ifPresentOrElse(
+                user -> {
+                    if (user.getRole() != Role.ADMIN && !reservation.getClient().getId().equals(user.getId())) {
+                        throw new AccessDeniedException("Cannot refund another client's reservation");
+                    }
+                },
+                () -> {
+                    if (!reservation.getClient().getId().equals(request.clientId())) {
+                        throw new BusinessConflictException("Client " + request.clientId() + " is not authorized to refund this payment");
+                    }
+                }
+        );
         if (reservation.getStatus() != ReservationStatus.CONFIRMED) {
             throw new BusinessConflictException(
                     "Reservation cannot be refunded in status: " + reservation.getStatus());
@@ -124,11 +137,22 @@ public class RefundService {
     public RefundResponse getById(Long refundId) {
         Refund refund = refundRepository.findById(refundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Refund not found with id: " + refundId));
+        authenticatedUserProvider.getCurrentUser().ifPresent(user -> {
+            if (user.getRole() != Role.ADMIN
+                    && !refund.getPayment().getReservation().getClient().getId().equals(user.getId())) {
+                throw new AccessDeniedException("Cannot access another client's refund");
+            }
+        });
         return refundMapper.toResponse(refund);
     }
 
     @Transactional(readOnly = true)
     public List<RefundResponse> listByClient(Long clientId) {
+        authenticatedUserProvider.getCurrentUser().ifPresent(user -> {
+            if (user.getRole() != Role.ADMIN && !clientId.equals(user.getId())) {
+                throw new AccessDeniedException("Cannot view another client's refunds");
+            }
+        });
         return refundRepository.findByPaymentReservationClientId(clientId).stream()
                 .map(refundMapper::toResponse)
                 .toList();

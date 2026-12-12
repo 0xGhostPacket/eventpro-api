@@ -9,6 +9,7 @@ import com.eventpro.api.entity.ReservationLine;
 import com.eventpro.api.entity.Ticket;
 import com.eventpro.api.entity.TicketCategoryPerEvent;
 import com.eventpro.api.entity.enums.ReservationStatus;
+import com.eventpro.api.entity.enums.Role;
 import com.eventpro.api.entity.enums.TicketStatus;
 import com.eventpro.api.exception.BusinessConflictException;
 import com.eventpro.api.exception.IdempotencyConflictException;
@@ -21,7 +22,9 @@ import com.eventpro.api.repository.PaymentRepository;
 import com.eventpro.api.repository.ReservationRepository;
 import com.eventpro.api.repository.TicketCategoryPerEventRepository;
 import com.eventpro.api.repository.TicketRepository;
+import com.eventpro.api.security.AuthenticatedUserProvider;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +49,7 @@ public class PaymentService {
     private final TicketRepository ticketRepository;
     private final PaymentMapper paymentMapper;
     private final TicketMapper ticketMapper;
+    private final AuthenticatedUserProvider authenticatedUserProvider;
 
     @Transactional
     public PaymentResponse processPayment(CreatePaymentRequest request) {
@@ -58,6 +62,7 @@ public class PaymentService {
         Optional<Payment> existingOpt = paymentRepository.findByIdempotencyKey(idempotencyKey);
         if (existingOpt.isPresent()) {
             Payment existing = existingOpt.get();
+            assertReservationOwnerOrAdmin(existing.getReservation());
             if (!existing.getReservation().getId().equals(request.reservationId())
                     || existing.getAmount().compareTo(normalizedAmount) != 0) {
                 throw new IdempotencyConflictException(
@@ -72,6 +77,7 @@ public class PaymentService {
 
         Reservation reservation = reservationRepository.findByIdForUpdate(request.reservationId())
                 .orElseThrow(() -> new ResourceNotFoundException("Reservation not found with id: " + request.reservationId()));
+        assertReservationOwnerOrAdmin(reservation);
 
         Instant now = Instant.now();
         if (reservation.getStatus() == ReservationStatus.EXPIRED
@@ -136,10 +142,19 @@ public class PaymentService {
     public PaymentResponse getById(Long paymentId) {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + paymentId));
+        assertReservationOwnerOrAdmin(payment.getReservation());
         List<TicketResponse> tickets = ticketRepository
                 .findByReservationLineReservationId(payment.getReservation().getId()).stream()
                 .map(ticketMapper::toResponse)
                 .toList();
         return paymentMapper.toResponse(payment, tickets);
+    }
+
+    private void assertReservationOwnerOrAdmin(Reservation reservation) {
+        authenticatedUserProvider.getCurrentUser().ifPresent(user -> {
+            if (user.getRole() != Role.ADMIN && !reservation.getClient().getId().equals(user.getId())) {
+                throw new AccessDeniedException("Cannot access payment for another client's reservation");
+            }
+        });
     }
 }
