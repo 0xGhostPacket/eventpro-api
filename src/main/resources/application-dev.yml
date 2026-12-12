@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    username: ${SPRING_DATASOURCE_USERNAME:eventpro_api_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:EventProApi_2026!}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    operations-sorter: method

@@ -202,3 +202,72 @@ curl -s -X POST http://localhost:8080/api/refunds \
   -H "Content-Type: application/json" \
   -d '{"paymentId":1,"clientId":2,"reason":"Unable to attend"}'
 ```
+
+
+---
+
+## Security & Environment Variables
+
+| Variable | Description | Default (`dev`) | Required in `prod` |
+|---|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | Active Spring profile (`dev` or `prod`) | `dev` | Yes (`prod`) |
+| `SPRING_DATASOURCE_URL` | PostgreSQL JDBC URL | `jdbc:postgresql://localhost:5432/eventpro_api_db` | Yes |
+| `SPRING_DATASOURCE_USERNAME` | PostgreSQL username | `eventpro_api_user` | Yes |
+| `SPRING_DATASOURCE_PASSWORD` | PostgreSQL password | `EventProApi_2026!` | Yes |
+| `JWT_SECRET` | Base64 or UTF-8 secret (min 256 bits / 32 bytes) | *(none — must be set)* | Yes |
+| `JWT_ACCESS_EXPIRATION_MS` | Access Token TTL in ms (15 min) | `900000` | Optional |
+| `JWT_REFRESH_EXPIRATION_MS` | Refresh Token TTL in ms (7–14 days) | `604800000` (7 days) | Optional |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated allowed frontend origins | `http://localhost:3000,http://localhost:5173` | Yes |
+
+### Generate a 256-bit JWT Secret (PowerShell)
+```powershell
+[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }) -as [byte[]])
+```
+
+---
+
+## Postman Examples (Authentication & Protected Endpoints)
+
+### 1. Register (`POST /api/auth/register`) — Public (`CLIENT` or `ORGANISATEUR` only)
+```json
+{
+  "name": "Sara Bennani",
+  "email": "sara@eventpro.ma",
+  "password": "StrongPassword123!",
+  "role": "CLIENT",
+  "phone": "+212600000001"
+}
+```
+
+### 2. Login (`POST /api/auth/login`) — Public
+```json
+{
+  "email": "sara@eventpro.ma",
+  "password": "StrongPassword123!"
+}
+```
+Copy `accessToken` and `refreshToken` from the response.
+
+### 3. Call Protected Endpoints
+Add header in Postman (**Authorization → Bearer Token**):
+```text
+Authorization: Bearer <accessToken>
+```
+- **Organizer (`ORGANISATEUR`):** `POST /api/events`, `POST /api/events/1/publish`, `POST /api/promotions`
+- **Client (`CLIENT`):** `POST /api/reservations`, `POST /api/payments`, `POST /api/refunds`
+- **Agent (`AGENT`):** `POST /api/check-in`
+- **Admin (`ADMIN`):** `GET /api/users?page=0&size=20&sort=id,asc`
+
+### 4. Rotate Refresh Token (`POST /api/auth/refresh`) — Public
+```json
+{
+  "refreshToken": "<refreshToken>"
+}
+```
+
+### 5. Logout (`POST /api/auth/logout`) — Public
+```json
+{
+  "refreshToken": "<refreshToken>"
+}
+```
