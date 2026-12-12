@@ -6,6 +6,7 @@ import com.eventpro.api.exception.BusinessConflictException;
 import com.eventpro.api.exception.IdempotencyConflictException;
 import com.eventpro.api.exception.InsufficientStockException;
 import com.eventpro.api.exception.InvalidRequestException;
+import com.eventpro.api.exception.InvalidTokenException;
 import com.eventpro.api.exception.ReservationExpiredException;
 import com.eventpro.api.exception.ResourceNotFoundException;
 import com.eventpro.api.exception.TicketAlreadyUsedException;
@@ -17,6 +18,7 @@ import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -78,6 +80,13 @@ public class GlobalExceptionHandler {
                 request,
                 null
         );
+    }
+
+    @ExceptionHandler({InvalidTokenException.class, AuthenticationException.class})
+    public ResponseEntity<ErrorResponse> handleUnauthorized(
+            RuntimeException ex,
+            HttpServletRequest request) {
+        return buildResponse(HttpStatus.UNAUTHORIZED, ex.getMessage(), request, null);
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

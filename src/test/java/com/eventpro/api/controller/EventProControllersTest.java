@@ -18,6 +18,7 @@ import com.eventpro.api.entity.enums.TicketStatus;
 import com.eventpro.api.exception.BusinessConflictException;
 import com.eventpro.api.exception.ResourceNotFoundException;
 import com.eventpro.api.exception.TicketAlreadyUsedException;
+import com.eventpro.api.security.JwtService;
 import com.eventpro.api.service.EventService;
 import com.eventpro.api.service.PaymentService;
 import com.eventpro.api.service.PromotionService;
@@ -28,6 +29,7 @@ import com.eventpro.api.service.TicketService;
 import com.eventpro.api.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -55,10 +57,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         TicketController.class,
         RefundController.class
 })
+@AutoConfigureMockMvc(addFilters = false)
 class EventProControllersTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private JwtService jwtService;
 
     @MockitoBean
     private UserService userService;
