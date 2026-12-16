@@ -1,5 +1,7 @@
 # EventPro
 
+![EventPro API Banner](assets/eventpro-banner.jpg)
+
 **EventPro** is an event management and ticketing application that allows organizers to create and manage events while enabling customers to discover events, reserve tickets, and manage their bookings.
 
 The application provides a centralized platform for managing the complete event ticketing process, from event creation to ticket validation.
